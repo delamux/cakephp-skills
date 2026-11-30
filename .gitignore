@@ -1,0 +1,5 @@
+# Superpowers working docs (design specs, plans): local guidance only, not part of the kit
+docs/superpowers/
+
+# OS / editor
+.DS_Store
