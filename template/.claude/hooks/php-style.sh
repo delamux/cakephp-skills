@@ -20,7 +20,9 @@ cd "$CLAUDE_PROJECT_DIR" || exit 0
 # "docker compose exec -T app" and must split into separate words.
 # The file path is quoted so spaces survive.
 # shellcheck disable=SC2086
-$CMD_PREFIX vendor/bin/phpcbf "$rel" >/dev/null 2>&1   # exit 1 means "fixed something"
+# phpcbf's exit code is ignored: PHPCS 4 returns a bitmask of what is left (1 fixable, 2 not
+# fixable, 4 a fix failed); phpcs below is what decides.
+$CMD_PREFIX vendor/bin/phpcbf "$rel" >/dev/null 2>&1
 # shellcheck disable=SC2086
 output="$($CMD_PREFIX vendor/bin/phpcs "$rel" 2>&1)"
 status=$?

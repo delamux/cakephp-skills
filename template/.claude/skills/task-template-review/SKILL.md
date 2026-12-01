@@ -30,7 +30,7 @@ Merge the lists, remove duplicates and skip paths that no longer exist.
 
 1. Determine the file list from the scope
 2. Read each changed template, element, cell and helper
-3. Check thin templates (no queries or business logic), escaping with `h()` but not inside Helper arguments, Form helper usage, `postLink` with confirmation for destructive actions, `__()` for visible text, Elements and Cells for repeated fragments, `unlockField` for dynamic fields
+3. Check thin templates (no queries or business logic), escaping with `h()` but not inside Helper arguments, Form helper usage, `postLink` with confirmation for destructive actions, `__()` for visible text, DRY views (repeated markup → Element, repeated formatting → Helper method, self-loading fragment → Cell, form wrappers → FormHelper templates; extract on the second copy), `unlockField` for dynamic fields
 4. Fix all issues found
 5. Run the tests to verify fixes don't break anything
 

@@ -5,7 +5,7 @@ description: This skill should be used when writing or reviewing a CakePHP 5 tem
 
 # Template Patterns
 
-Templates present data; they never fetch it or decide business rules. The layer rule (no queries in templates or Helpers, Cells may call finders) lives in `.claude/skills/guidelines/cakephp-mvc/references/views.md`; this guideline covers how to write the templates themselves. All examples are CakePHP 5.x and PHP 8.2+. For screen design (anatomy, states, tables) see `.claude/skills/ui-ux-patterns/SKILL.md`.
+Templates present data; they never fetch it or decide business rules. In CakePHP, DRY rules the view layer: the framework gives every repeated piece of view code a home (Element, Helper, Cell, layout, FormHelper template), so a template holds only what is unique to its page. The layer rule (no queries in templates or Helpers, Cells may call finders) lives in `.claude/skills/guidelines/cakephp-mvc/references/views.md`; this guideline covers how to write the templates themselves. All examples are CakePHP 5.x and PHP 8.2+. For screen design (anatomy, states, tables) see `.claude/skills/ui-ux-patterns/SKILL.md`.
 
 ## Non-Negotiable Rules
 
@@ -13,7 +13,7 @@ Templates present data; they never fetch it or decide business rules. The layer 
 2. Forms are built with the FormHelper, never hand-written inputs.
 3. Every echoed value is escaped with `h()` unless a Helper already produced safe markup.
 4. Destructive actions are POST links with a confirmation, never a GET link.
-5. A fragment is an Element (no data of its own), a Cell (loads its own data) or a Helper (formatting).
+5. DRY: view code is never copy-pasted. Repeated markup is an Element, repeated formatting or markup building is a Helper method, a fragment that loads its own data is a Cell, the page frame is a layout, and repeated form markup is a FormHelper template.
 6. Every visible string goes through `__()`.
 7. Fields added dynamically are unlocked for FormProtection.
 8. Pagination controls appear only when there is more than one page.
@@ -109,23 +109,105 @@ Forbidden:
 <a href="/articles/delete/<?= $article->id ?>">Delete</a>
 ```
 
-## 5. Element, Cell or Helper
+## 5. DRY: Elements, Helpers and Cells
 
-| Need | Use | Why |
+CakePHP is built around DRY, and the view layer is where duplication grows fastest. The second copy of a piece of view code is the signal to extract it. The Rule of Three in `.claude/skills/guidelines/xp-tdd-practices/SKILL.md` is for inventing a new abstraction; in views the framework already provides the abstraction, so the second copy is enough.
+
+| What repeats | Where it goes | Why |
 |---|---|---|
-| Fragment repeated across templates, data passed in | Element (`templates/element/`) | No data of its own |
-| Fragment that must load its own data | Cell (`src/View/Cell`) | Calls a finder; see `views.md` |
-| Formatting a value or building markup | Helper (`src/View/Helper`) | Reusable presentation logic |
+| Markup, with the data passed in | Element (`templates/element/`) | No data of its own |
+| Formatting a value or building a piece of markup | Helper method (`src/View/Helper`) | Reusable presentation logic, unit-testable |
+| A fragment that must load its own data | Cell (`src/View/Cell`) | Calls a finder; see `views.md` |
+| The page frame (head, navigation, footer) | Layout and view blocks (section 6) | One frame for every page |
+| The structure shared by a group of pages | `$this->extend('/Common/view')` | The child template fills the parent's blocks |
+| Wrapper markup around every form control | FormHelper templates (`config/app_form.php`) | Configured once, not repeated per field |
 
-Correct:
+### Markup → Element
+
+Forbidden: the same markup copied into two templates.
 
 ```php
-<?= $this->element('articles/summary', ['article' => $article]) ?>
-<?= $this->cell('RecentArticles', [3]) ?>
-<?= $this->Price->cents($product->price) ?>
+<?php // templates/Articles/index.php, and again in templates/Users/view.php ?>
+<article class="card">
+    <h3><?= $this->Html->link($article->title, ['controller' => 'Articles', 'action' => 'view', $article->id]) ?></h3>
+    <p><?= h($article->summary) ?></p>
+</article>
 ```
 
-Forbidden: an Element that queries (`fetchTable`, `->find(`) to get its own data. If a fragment needs data the page does not have, it is a Cell. Copy-pasted markup in two templates is the sign that an Element is missing.
+Correct: one Element, rendered wherever the fragment appears. Everything it prints arrives as a variable.
+
+```php
+<?php
+/**
+ * templates/element/articles/card.php
+ *
+ * @var \App\View\AppView $this
+ * @var \App\Model\Entity\Article $article
+ */
+?>
+<article class="card">
+    <h3><?= $this->Html->link($article->title, ['controller' => 'Articles', 'action' => 'view', $article->id]) ?></h3>
+    <p><?= h($article->summary) ?></p>
+</article>
+```
+
+```php
+<?php foreach ($articles as $article): ?>
+    <?= $this->element('articles/card', ['article' => $article]) ?>
+<?php endforeach; ?>
+```
+
+### Formatting → Helper method
+
+Forbidden: the same expression repeated across templates; changing the currency or the format means hunting every copy.
+
+```php
+<?= $this->Number->currency($order->total / 100, 'EUR') ?>
+```
+
+Correct: one Helper method (`PriceHelper` in `.claude/skills/guidelines/cakephp-mvc/references/views.md`), loaded once in `AppView` so every template has it:
+
+```php
+// src/View/AppView.php
+public function initialize(): void
+{
+    parent::initialize();
+    $this->addHelper('Price');
+}
+```
+
+```php
+<?= $this->Price->cents($order->total, 'EUR') ?>
+```
+
+### Form wrappers → FormHelper templates
+
+Forbidden: hand-wrapping every control in every form.
+
+```php
+<div class="field"><?= $this->Form->control('title') ?></div>
+<div class="field"><?= $this->Form->control('body') ?></div>
+```
+
+Correct: declare the wrapper once; `control()` then renders it for every field (set `inputContainerError` too when fields with errors need the same wrapper).
+
+```php
+// src/View/AppView.php, in initialize()
+$this->addHelper('Form', ['templates' => 'app_form']);
+
+// config/app_form.php
+return [
+    'inputContainer' => '<div class="field {{type}}{{required}}">{{content}}</div>',
+];
+```
+
+### Self-loading fragment → Cell
+
+```php
+<?= $this->cell('RecentArticles', [3]) ?>
+```
+
+Forbidden: an Element that queries (`fetchTable`, `->find(`) to get its own data. If a fragment needs data the page does not have, it is a Cell, and the Cell calls a finder.
 
 ## 6. Layouts and view blocks
 
@@ -206,8 +288,8 @@ Forbidden: printing controls and a "Page 1 of 1" counter when all rows fit on on
 - [ ] Forms use `create/control/button/end`.
 - [ ] Every echoed value is `h()`-escaped or comes from a Helper.
 - [ ] Delete and other destructive actions use `postLink` with `confirm`.
-- [ ] Repeated fragments are Elements, self-loading fragments are Cells, formatting is a Helper.
-- [ ] Layouts and blocks instead of repeated page frames.
+- [ ] DRY: no view code copied between templates. Repeated markup is an Element, repeated formatting is a Helper method, self-loading fragments are Cells, form wrappers are FormHelper templates.
+- [ ] Layouts, blocks and `extend()` instead of repeated page frames and page structures.
 - [ ] Every visible string uses `__()`.
 - [ ] Dynamic fields are unlocked.
 - [ ] Paginator controls are conditional on more than one page.

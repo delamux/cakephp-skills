@@ -60,7 +60,7 @@ Implement the minimum to pass the test:
 
 Once the test passes:
 - Can this be simplified?
-- Is there duplication to eliminate? (Rule of Three: wait until seen 3 times before abstracting)
+- Is there duplication to eliminate? When CakePHP already has a home for it (a finder, validation, a Behavior, an Element, a Helper method), move it there on the second copy; otherwise apply the Rule of Three: wait until seen 3 times before inventing an abstraction. See DRY in `.claude/skills/guidelines/design-principles/SKILL.md`
 - Are variable names clear?
 - Follow `.claude/skills/guidelines/design-principles/SKILL.md` during refactoring
 - Refactor while keeping tests green
@@ -111,7 +111,7 @@ For the full layer progression, see `references/inside-out.md`. For test naming,
 Code meets simple design rules:
 1. Does it pass all tests?
 2. Does it clearly express intention?
-3. Does it have no duplication (of knowledge)? Wait to see it 3 times before abstracting
+3. Does it have no duplication (of knowledge)? Move it to its CakePHP home on the second copy; with no framework home, wait to see it 3 times before abstracting
 4. Does it have the minimum number of elements?
 
 ## Common Phrases

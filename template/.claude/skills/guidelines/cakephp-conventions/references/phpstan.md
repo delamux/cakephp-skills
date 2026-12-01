@@ -40,12 +40,21 @@ parameters:
     level: 8
     treatPhpDocTypesAsCertain: false
     ignoreErrors:
-        - identifier: missingType.generics
+        -
+            identifier: missingType.generics
+            reportUnmatched: false
+        -
+            identifier: missingType.iterableValue
+            reportUnmatched: false
     paths:
         - src/
     bootstrapFiles:
         - config/bootstrap.php
 ```
+
+The two ignored identifiers are the ones the official CakePHP plugins ignore too (`cakephp/debug_kit`'s `phpstan.neon`). Without them a freshly baked app fails: bake writes `@method` tags such as `saveMany(iterable $entities, array $options = [])` on every Table, with untyped arrays. `reportUnmatched: false` keeps PHPStan quiet while the app has no code of that kind yet (no baked Table, no generic `SelectQuery`); other ignores are still reported when unused. Set this up once, when PHPStan is installed; after that the configuration is not touched to silence an error.
+
+On a fresh `cakephp/app` 5.4 skeleton PHPStan also reports `generics.notGeneric` on `src/Application.php`: its `@extends \Cake\Http\BaseApplication<\App\Application>` tag does not match the installed core, where `BaseApplication` is not generic. Delete that one docblock line. `vendor/bin/phpstan analyse` must be green before the first session, because `/task-validate` always runs it.
 
 Add a `stan` script and put it in `check`, so `composer check` runs it:
 

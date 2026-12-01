@@ -1,6 +1,6 @@
 ---
 name: design-principles
-description: This skill should be used when writing or reviewing PHP code, refactoring, or when the user asks about "naming", "functions", "classes", "comments", "error handling", "nullable return", "exceptions" or "code design".
+description: This skill should be used when writing or reviewing PHP code, refactoring, or when the user asks about "naming", "functions", "classes", "comments", "error handling", "nullable return", "exceptions", "DRY", "duplication" or "code design".
 ---
 
 # Design Principles
@@ -24,6 +24,17 @@ Code design standards for a CakePHP 5 application (PHP 8.2+): naming, functions,
 - Prefer backed enums over magic strings for fixed sets of values
 
 For full naming rules with examples, see `references/naming.md`.
+
+## DRY
+
+CakePHP is built on DRY: one piece of knowledge lives in one place, and the framework names the place. When the same knowledge shows up twice, move it to its home:
+
+- A repeated query condition → a finder on the Table (`.claude/skills/guidelines/cakephp-mvc/SKILL.md`)
+- Repeated validation or rules → the Table's `validationDefault()` and `buildRules()`
+- Persistence behaviour shared by several Tables → a Behavior
+- Repeated view code → an Element, a Helper method, a Cell or a FormHelper template (`.claude/skills/guidelines/template-patterns/SKILL.md`)
+
+Code with no framework home waits for the Rule of Three before it gets a new abstraction (`.claude/skills/guidelines/xp-tdd-practices/SKILL.md`). DRY is about knowledge, not text: two lines that look alike but change for different reasons stay apart.
 
 ## Functions
 

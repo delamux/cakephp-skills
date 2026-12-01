@@ -75,14 +75,15 @@ Without `--force`, it **never overwrites** anything:
 ### After installing
 
 1. Fill every TODO in `CLAUDE.md` (Product, Stack, Commands, App URL, Git) and in `openspec/config.yaml` (stack, artifact language, command prefix). Merge any `.dist` file the installer wrote.
-2. If PHP runs in a container, set `CMD_PREFIX` in `.claude/hooks/kit.env` and the same value as `Prefix:` under `## Commands` in `CLAUDE.md`.
-3. Recommended: add PHPStan to the gate. The skeleton ships `phpstan.neon` but neither installs PHPStan nor runs it:
+2. If PHP runs in a container, set `CMD_PREFIX` in `.claude/hooks/kit.env` and the same value as `Prefix:` under `## Commands` in `CLAUDE.md` and in the `Commands` of `openspec/config.yaml`.
+3. Required: install PHPStan. `/task-validate` always runs phpcs and PHPStan and fails while PHPStan is missing. The skeleton ships `phpstan.neon` but neither installs PHPStan nor runs it:
 
    ```bash
-   composer require --dev phpstan/phpstan cakedc/cakephp-phpstan
+   composer config allow-plugins.phpstan/extension-installer true
+   composer require --dev phpstan/phpstan phpstan/extension-installer cakedc/cakephp-phpstan
    ```
 
-   Then add `"stan": "phpstan analyse"` to `scripts` in `composer.json` and `"@stan"` to the `check` script. Details: [`phpstan.md`](template/.claude/skills/guidelines/cakephp-conventions/references/phpstan.md).
+   The extension installer registers the CakePHP extension, which tells PHPStan what `fetchTable('Articles')` returns. Then add `"stan": "phpstan analyse"` to `scripts` in `composer.json` and `"@stan"` to the `check` script, and set `ignoreErrors` in `phpstan.neon` as `phpstan.md` shows (bake's `@method` tags leave arrays untyped, so a freshly baked app fails without it; the official CakePHP plugins ignore the same two identifiers). On a fresh 5.4 skeleton, also delete the stale `@extends \Cake\Http\BaseApplication<\App\Application>` line in `src/Application.php`. `vendor/bin/phpstan analyse` must be green before your first session. Details: [`phpstan.md`](template/.claude/skills/guidelines/cakephp-conventions/references/phpstan.md).
 4. On an existing app, run `vendor/bin/phpunit tests/TestCase/ArchitectureTest.php` once and list each current violator in `ArchitectureTest::ALLOWED` with a reason before your first session. The Stop hook runs the whole-project `ArchitectureTest`, so a legacy violator left unlisted sends Claude into refactoring code unrelated to its task.
 5. Run the gate. `ArchitectureTest` lives in `tests/TestCase`, so it runs with your suite and is green on a fresh or baked app:
 
@@ -121,7 +122,7 @@ Guidelines live one level below the folder Claude Code scans for skills, so they
 | `task-qa` | Functional QA in a real browser | `/task-qa <change \| url paths>` → subagent `qa-tester` | Results per scenario, console and network errors, coverage matrix |
 | `task-ux-review` | Visual UX review | `/task-ux-review [change \| url paths]` → subagent `ux-reviewer` | Per-screen findings at desktop and 375px, by severity |
 | **Agents** (`.claude/agents/`) | | | |
-| `project-validator` | Runs `phpcbf`, the gate (`composer check`) and PHPStan if installed; never edits tests | Subagent (forked by `task-validate`) | The validation report |
+| `project-validator` | Runs `phpcbf`, then always `phpcs`, PHPStan and the tests, one result per tool; never edits tests | Subagent (forked by `task-validate`) | The validation report |
 | `code-reviewer` | Reviews against `design-principles` and `cakephp-conventions`, fixes, re-runs tests | Subagent (forked by `task-code-review`) | Fixes plus a report |
 | `architecture-reviewer` | Runs `ArchitectureTest`, then judges what it cannot see (multi-Table writes, needless UseCases) | Subagent (forked by `task-architecture-review`) | Fixes plus a report |
 | `tests-reviewer` | Reviews against `testing-standards` and `xp-tdd-practices` | Subagent (forked by `task-testing-review`) | Fixes, new tests, a report |
@@ -174,7 +175,7 @@ git switch -c feat/add-article-publishing
 | 3. Review | Read the four files, then `openspec validate add-article-publishing` | Check the why and the Non-goals, the scenarios (including the empty-body error), the layer of each piece and the task order. Ask Claude to fix anything before going on. |
 | 4. Apply | `/openspec-apply-change add-article-publishing` | Implements the tasks with TDD, inside-out: Domain, Table, UseCase, Controller, Template. A failing test first, then the code, then a commit on every green. The hooks are active the whole time. |
 | 5. Review | `/task-code-review`, `/task-architecture-review`, `/task-testing-review`, `/task-template-review` | Each runs in its own subagent and fixes what it finds. `/task-template-review` only when templates changed. |
-| 6. Validate | `/task-validate` | The gate (`composer check`, plus PHPStan if installed) must be green. |
+| 6. Validate | `/task-validate` | phpcs, PHPStan and the tests must all be green. |
 | 7. QA (UI only) | `/task-qa add-article-publishing`, `/task-ux-review add-article-publishing` | With the app running at `## App URL` (for example `bin/cake server`): the spec's scenarios in a browser, then a visual review. |
 | 8. Archive | `/openspec-archive-change add-article-publishing` | Following the kit's `operations.archive.guidance` (advice to the agent, not an enforced check), Claude runs `/task-validate` first and does not archive on red. Archiving merges the delta specs into `openspec/specs/` and moves the change to `openspec/changes/archive/`; Claude then commits on the feature branch, and pushes or opens a PR only with `pr_flow: on` in `CLAUDE.md`. |
 
@@ -195,9 +196,11 @@ CakePHP already has the layers an application needs. The kit only adds `src/Doma
 | Controller / Command | `src/Controller`, `src/Command` | Read input, authorize, call a finder, a Table method or a UseCase, respond. May declare `contain` and `limit:` on `find('list')`. Baked CRUD is valid as is | Filtering, ordering, joining (`where`, `orderBy`, `matching`, `select`, `groupBy`, `having`, joins), transactions, business rules, writing to more than one Table |
 | UseCase | `src/UseCase/<Area>/<VerbNoun>.php` | The exception: (a) reused orchestration (several steps, several Tables, or side effects), (b) several Tables with side effects (including a cross-Table transaction), or a save followed by an email, a queued job, an event or a file even on one Table | Reading the request or session, building queries, returning a `Response` |
 | Domain | `src/Domain/<Area>/` | Pure rules, value objects, calculators; testable without a database; may read entities it is given | `Cake\ORM`, `Cake\Datasource`, `Cake\Database`, `Cake\Http`, `Cake\Controller`, `Cake\View`, the locator, saving |
-| View | `templates/`, `src/View/Helper`, `src/View/Cell` | Presentation; Cells may call finders | Queries, `fetchTable` or `TableRegistry` in templates and Helpers |
+| View | `templates/`, `templates/element`, `src/View/Helper`, `src/View/Cell` | Presentation, DRY: repeated markup is an Element, repeated formatting a Helper method, a self-loading fragment a Cell (Cells may call finders) | Queries, `fetchTable` or `TableRegistry` in templates and Helpers; view code copied between templates |
 
 The other Cake homes: a Form for input that skips the ORM, a Mailer for email, a Behavior for persistence reused across Tables, a Component for cross-cutting controller concerns (never business).
+
+**DRY rules.** CakePHP gives every repeated piece of knowledge a home, and the kit moves it there on the second copy: a repeated condition becomes a finder, repeated validation lives in the Table, repeated view code becomes an Element, a Helper method, a Cell or a FormHelper template. Code with no framework home waits for the Rule of Three. Details: [`template-patterns`](template/.claude/skills/guidelines/template-patterns/SKILL.md) and [`design-principles`](template/.claude/skills/guidelines/design-principles/SKILL.md).
 
 **There is no Service layer.** No `src/Service`, no `*Service` class: every class is named after what it does. The official CakePHP docs call these classes "services"; the kit splits them on purpose.
 
@@ -314,13 +317,13 @@ These checks are for the kit itself, run from this repository.
 composer install && composer test
 ```
 
-**Smoke test** (needs network, PHP, Composer, git and perl; takes minutes). It creates a fresh `cakephp/app` on SQLite, runs `install.sh`, bakes two tables, checks that `ArchitectureTest` passes on the baked code, seeds one violation per rule and expects each to fail with its rule id, re-runs `install.sh` to prove it changes nothing, and runs `openspec validate --all` when the CLI is present. It ends with `SMOKE OK`:
+**Smoke test** (needs network, PHP, Composer, git and perl; takes minutes). It creates a fresh `cakephp/app` on SQLite, runs `install.sh`, bakes two tables, checks that `ArchitectureTest`, `composer cs-check` and PHPStan (installed as in Install step 3) pass on the baked code, seeds one violation per rule and expects each to fail with its rule id, re-runs `install.sh` to prove it changes nothing, and runs `openspec validate --all` when the CLI is present. It ends with `SMOKE OK`:
 
 ```bash
 scripts/smoke.sh
 ```
 
-`SMOKE_APP_VERSION` picks the skeleton version (default `^5`); `KEEP_SMOKE_DIR=1` keeps the temporary app for inspection.
+`SMOKE_APP_VERSION` picks the skeleton version (default `^5`); `KEEP_SMOKE_DIR=1` keeps the temporary app for inspection; `SMOKE_WORK_ROOT` moves the work dir (default `~/.cache/cake-skills-smoke`, or under `$XDG_CACHE_HOME`). It must not sit inside a `tmp/` directory: the CakePHP coding standard excludes those paths from phpcs.
 
 **Eval self-check** (free: no agent runs). For each task it checks that the judges fail on the plain base app and pass on the task's reference solution. The first run builds the cached base app (`cakephp/app` pinned in `evals/fixture/VERSION`, plus a small orders and articles overlay) in `~/.cache/cake-skills-evals/` (or under `$XDG_CACHE_HOME`), which needs network:
 

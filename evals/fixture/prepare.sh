@@ -61,7 +61,7 @@ git config user.name "Eval Fixture"
 git config user.email "eval-fixture@example.invalid"
 git add -A
 git -c commit.gpgsign=false commit -q --no-verify -m base
-git tag base
+git -c tag.gpgsign=false tag base
 
 cd "$CACHE_ROOT"
 rm -rf "$TARGET"

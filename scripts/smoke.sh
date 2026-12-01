@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # End-to-end check of the kit on a fresh cakephp/app skeleton (needs network, php, composer, git).
-# Env: SMOKE_APP_VERSION (default ^5), KEEP_SMOKE_DIR=1 keeps the work dir.
+# Env: SMOKE_APP_VERSION (default ^5), KEEP_SMOKE_DIR=1 keeps the work dir,
+# SMOKE_WORK_ROOT (default ${XDG_CACHE_HOME:-$HOME/.cache}/cake-skills-smoke) holds the work dir.
 set -euo pipefail
 
 SELF="$0"
 KIT_ROOT="$(CDPATH='' cd -- "$(dirname -- "$SELF")/.." >/dev/null && pwd -P)"
 APP_VERSION="${SMOKE_APP_VERSION:-^5}"
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/cake-kit-smoke.XXXXXX")"
+# Not under TMPDIR: the CakePHP coding standard excludes every path matching /*/tmp/ from phpcs,
+# so an app under e.g. /private/tmp/... would have no files to check and step 4b would fail.
+WORK_ROOT="${SMOKE_WORK_ROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/cake-skills-smoke}"
+mkdir -p "$WORK_ROOT"
+WORK="$(mktemp -d "$WORK_ROOT/run.XXXXXX")"
 WORK="$(CDPATH='' cd -- "$WORK" >/dev/null && pwd -P)"
 APP="$WORK/app"
 
@@ -24,6 +29,10 @@ fail() {
     echo "SMOKE FAILED: $1" >&2
     exit 1
 }
+
+case "$WORK/" in
+    /*/tmp/*) fail "work dir $WORK is inside a tmp/ directory, which the CakePHP coding standard excludes from phpcs; set SMOKE_WORK_ROOT elsewhere" ;;
+esac
 
 step() {
     echo "==> $1"
@@ -89,7 +98,37 @@ if ! out="$(composer cs-check --no-interaction 2>&1)"; then
     printf '%s\n' "$out" >&2
     fail "composer cs-check failed on the installed and baked app"
 fi
-git checkout -q -- . # back to the baseline commit for the next steps
+
+step "4c. PHPStan passes on the installed and baked app (what /task-validate runs)"
+# The install documented in the README, step 3 (After installing).
+composer config --no-interaction allow-plugins.phpstan/extension-installer true >"$WORK/phpstan.log" 2>&1 \
+    || { tail -n 30 "$WORK/phpstan.log" >&2; fail "composer config allow-plugins failed"; }
+composer require --dev --no-interaction phpstan/phpstan phpstan/extension-installer cakedc/cakephp-phpstan >>"$WORK/phpstan.log" 2>&1 \
+    || { tail -n 30 "$WORK/phpstan.log" >&2; fail "composer require of PHPStan failed"; }
+# The phpstan.neon documented in cakephp-conventions/references/phpstan.md, verbatim.
+cat > phpstan.neon <<'NEON'
+parameters:
+    level: 8
+    treatPhpDocTypesAsCertain: false
+    ignoreErrors:
+        -
+            identifier: missingType.generics
+            reportUnmatched: false
+        -
+            identifier: missingType.iterableValue
+            reportUnmatched: false
+    paths:
+        - src/
+    bootstrapFiles:
+        - config/bootstrap.php
+NEON
+# The documented fix for the 5.4 skeleton's stale generic tag (a no-op once the skeleton drops it).
+perl -ni -e 'print unless m{^\s*\*\s*\@extends \\Cake\\Http\\BaseApplication<}' src/Application.php
+if ! out="$(vendor/bin/phpstan analyse --no-progress 2>&1)"; then
+    printf '%s\n' "$out" >&2
+    fail "PHPStan failed on the installed and baked app"
+fi
+git checkout -q -- . # back to the baseline commit (composer.json and composer.lock included) for the next steps
 
 # --- 5. seeded violations ---------------------------------------------------
 revert() {

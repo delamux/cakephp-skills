@@ -171,9 +171,14 @@ cat <<'NEXT'
 
 Next steps:
   1. Fill the TODOs in CLAUDE.md and openspec/config.yaml.
-  2. Set CMD_PREFIX in .claude/hooks/kit.env if you run PHP in a container.
-  3. Recommended: composer require --dev phpstan/phpstan cakedc/cakephp-phpstan
+  2. Set CMD_PREFIX in .claude/hooks/kit.env if you run PHP in a container, and the same
+     prefix in CLAUDE.md (## Commands) and openspec/config.yaml (Commands).
+  3. Required (/task-validate always runs phpcs and PHPStan):
+     composer config allow-plugins.phpstan/extension-installer true
+     composer require --dev phpstan/phpstan phpstan/extension-installer cakedc/cakephp-phpstan
      and add @stan to the "check" script in composer.json (the installer never edits composer.json).
+     Configure phpstan.neon as .claude/skills/guidelines/cakephp-conventions/references/phpstan.md
+     shows, then make `vendor/bin/phpstan analyse` green before your first session.
   4. On an existing app, run `vendor/bin/phpunit tests/TestCase/ArchitectureTest.php` once and list
      each current violator in `ArchitectureTest::ALLOWED` with a reason before your first session.
   5. Run: composer check

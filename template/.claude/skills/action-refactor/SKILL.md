@@ -65,7 +65,7 @@ Apply `.claude/skills/guidelines/template-patterns/SKILL.md` to the current temp
 - Forms built with the FormHelper
 - Every value escaped; raw output only where deliberate
 - Destructive actions as POST links with confirmation
-- Repeated markup extracted to an element, a cell or a helper, whichever fits
+- DRY: view code repeated in a second place is extracted (markup → element, formatting → helper method, self-loading fragment → cell, form wrappers → FormHelper templates) and every copy replaced by the call
 - Visible text translated
 
 Steps:

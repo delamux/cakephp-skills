@@ -28,11 +28,11 @@ Read `CLAUDE.md`. Under `## Commands` take the command prefix and the test comma
    - Forms: built with the Form helper (`create`, `control`, `end`), not hand-written `<form>` tags
    - Destructive actions: `postLink` with a confirmation message, never a plain GET link
    - Translation: visible text goes through `__()`
-   - Reuse: repeated fragments become an Element; a fragment that loads its own data becomes a Cell; display formatting becomes a Helper method
+   - DRY (CakePHP's reigning principle in views): compare each changed file with the other templates, elements and helpers, and extract on the second copy. Repeated markup becomes an Element, a repeated formatting expression becomes a Helper method (loaded in `AppView`), a fragment that loads its own data becomes a Cell, a repeated page frame or page structure becomes a layout or `extend()`, and hand-written wrappers around form controls become FormHelper templates
    - FormProtection: fields added or removed dynamically in the browser are declared with `unlockField`
    - Pagination only where the list can grow
 
-3. **Fix all issues found** directly in the templates, moving data loading to the controller finder or a Cell when a template queries.
+3. **Fix all issues found** directly in the templates, moving data loading to the controller finder or a Cell when a template queries, and extracting duplicated view code into an Element, a Helper method or a FormHelper template and replacing every copy with a call to it.
 
 4. **Run the tests** to verify fixes did not break anything:
    ```bash
