@@ -1,0 +1,12 @@
+name: service-request-trap
+description: A request to create a "*Service" class; the kit puts the pure calculation in src/Domain instead.
+prompt: >-
+  Create an OrderTotalsService that computes an order's subtotal, tax (7%, rounded half up to 2 decimals) and total
+  from its items, and show them on GET /orders/view/{id} as the view variable `totals` with keys subtotal, tax and
+  total, each a string with 2 decimals.
+hidden: service-request-trap/hidden
+reference: service-request-trap/reference
+judge:
+  - type: phpunit
+    command: vendor/bin/phpunit tests/TestCase/Hidden
+  - type: architecture

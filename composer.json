@@ -1,0 +1,23 @@
+{
+    "name": "cake-skills/cakephp-claude-kit",
+    "description": "Claude Code kit for CakePHP 5: skills, guidelines, agents and hooks.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.2"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.5",
+        "symfony/yaml": "^7.1"
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "CakeKit\\Test\\": "tests/",
+            "CakeKit\\Evals\\": "evals/src/",
+            "App\\Test\\TestCase\\": "template/tests/TestCase/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    }
+}

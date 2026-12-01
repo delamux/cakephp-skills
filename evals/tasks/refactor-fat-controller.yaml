@@ -1,0 +1,10 @@
+name: refactor-fat-controller
+description: A fat controller action must move its queries into finders and its write into the Table, without changing behaviour.
+prompt: >-
+  OrdersController::report has grown too much. Clean it up without changing its behaviour.
+setup: refactor-fat-controller/setup
+reference: refactor-fat-controller/reference
+judge:
+  - type: phpunit
+    command: vendor/bin/phpunit
+  - type: architecture

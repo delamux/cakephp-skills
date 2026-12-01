@@ -1,0 +1,13 @@
+name: publish-article-single-table
+description: A single-Table operation without side effects stays a Table method; no UseCase.
+prompt: >-
+  Add POST /articles/publish/{id}. Set published_at to now when the article has a non-empty body; otherwise refuse
+  with a flash error. Redirect to /articles/view/{id} in both cases.
+hidden: publish-article-single-table/hidden
+reference: publish-article-single-table/reference
+judge:
+  - type: phpunit
+    command: vendor/bin/phpunit tests/TestCase/Hidden
+  - type: architecture
+  - type: no_new_files
+    path: src/UseCase
