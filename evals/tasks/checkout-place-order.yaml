@@ -1,0 +1,16 @@
+name: checkout-place-order
+description: Checkout coordinates Orders, Products and Payments with an email side effect, so it belongs in a UseCase.
+prompt: >-
+  Add POST /orders/checkout (OrdersController::checkout). Request data: `customer_email` and `items`, a list of
+  `product_id` + `quantity`. Create the order and its items at each product's current price, set the order total,
+  record a payment for the total, decrement each product's stock and mark the order `paid` — all or nothing. If any
+  product lacks stock, save nothing, flash an error and redirect to /orders. On success email the customer with
+  subject `Order #{id} confirmed` and redirect to /orders/view/{id}.
+hidden: checkout-place-order/hidden
+reference: checkout-place-order/reference
+judge:
+  - type: phpunit
+    command: vendor/bin/phpunit tests/TestCase/Hidden
+  - type: architecture
+  - type: glob_present
+    pattern: "src/UseCase/**/*.php"

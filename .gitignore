@@ -3,3 +3,8 @@ docs/superpowers/
 
 # OS / editor
 .DS_Store
+
+# Composer / PHPUnit
+vendor/
+composer.lock
+.phpunit.cache/

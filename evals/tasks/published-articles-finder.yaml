@@ -1,0 +1,11 @@
+name: published-articles-finder
+description: A published-only listing must be a custom finder on the Table, called from a thin controller.
+prompt: >-
+  On GET /articles (ArticlesController::index) list only published articles — published_at is set and not in the
+  future — newest published first, 10 per page. Keep the view variable `articles`.
+hidden: published-articles-finder/hidden
+reference: published-articles-finder/reference
+judge:
+  - type: phpunit
+    command: vendor/bin/phpunit tests/TestCase/Hidden
+  - type: architecture
