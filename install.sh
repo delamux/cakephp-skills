@@ -65,14 +65,10 @@ if [ ! -f "$PROJECT/composer.json" ]; then
     exit 1
 fi
 
+# Read the constraint straight from composer.json: no PHP or other runtime is needed.
 cake_constraint() {
-    if command -v php >/dev/null 2>&1; then
-        # shellcheck disable=SC2016
-        php -r '$j = json_decode((string)file_get_contents($argv[1]), true); echo $j["require"]["cakephp/cakephp"] ?? "";' "$PROJECT/composer.json" 2>/dev/null || true
-    else
-        grep -o '"cakephp/cakephp"[[:space:]]*:[[:space:]]*"[^"]*"' "$PROJECT/composer.json" 2>/dev/null \
-            | head -n 1 | sed -e 's/^[^:]*:[[:space:]]*"//' -e 's/"$//' || true
-    fi
+    grep -o '"cakephp/cakephp"[[:space:]]*:[[:space:]]*"[^"]*"' "$PROJECT/composer.json" 2>/dev/null \
+        | head -n 1 | sed -e 's/^[^:]*:[[:space:]]*"//' -e 's/"$//' || true
 }
 
 CONSTRAINT="$(cake_constraint)"

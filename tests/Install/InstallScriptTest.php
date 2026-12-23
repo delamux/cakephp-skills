@@ -333,6 +333,21 @@ final class InstallScriptTest extends TestCase
         $this->assertSame([$bin . ':/usr/bin:/bin', $bin . '/php'], explode("\n", trim($result['stdout'])));
     }
 
+    public function testDetectsCakeFromComposerJsonEvenWhenPhpIsBroken(): void
+    {
+        // The check reads composer.json only: a php that cannot start must not matter.
+        $bin = $this->bin(null);
+        unlink($bin . '/php');
+        file_put_contents($bin . '/php', "#!/usr/bin/env bash\necho 'php: cannot start' >&2\nexit 127\n");
+        chmod($bin . '/php', 0755);
+        $project = TempProject::create(['composer.json' => '{"require": {"cakephp/cakephp": "5.4.*"}}']);
+
+        $result = $this->exec([$project], $bin);
+
+        $this->assertSame(0, $result['exit'], $result['stderr']);
+        $this->assertFileExists($project . '/CLAUDE.md');
+    }
+
     public function testHelpExitsZero(): void
     {
         $result = $this->exec(['--help'], $this->bin(null));
