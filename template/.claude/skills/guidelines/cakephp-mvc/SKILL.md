@@ -19,6 +19,8 @@ Every rule applies to CakePHP 5.x and PHP 8.2+. `tests/TestCase/ArchitectureTest
 | **Command** | `src/Command` | The same as a controller: console input, delegate, output. | The same as a controller. |
 | **UseCase** | `src/UseCase/<Area>/<VerbNoun>.php` | **Exceptional.** Only when (a) the operation **is reused** from more than one entry point (two controllers, a controller and a command, a queue job…) **or** (b) it **coordinates several Tables with side effects** (a transaction across aggregates, email, queue, events, files). A single-Table operation with side effects beyond persisting its own Table is one too, and "reused" means reused orchestration (see "When a UseCase is justified"). Injected by the DI container (`Application::services()`) as an action argument. | Reading the request or the session directly (it receives data already extracted), building queries (it calls finders and Table methods). |
 | **Domain** | `src/Domain/<Area>/` | Pure rules, value objects and calculators, with no ORM and no HTTP. Testable without a database. **It may receive the application's entities (`App\Model\Entity\*`) as input data and read their fields**; new code prefers primitives or value objects. | Importing `Cake\ORM`, `Cake\Datasource`, `Cake\Database`, `Cake\Http`, `Cake\Controller`, `Cake\View`; using Tables, queries or the locator; saving entities. |
+| **Port** | `src/UseCase/Port/` | An interface for one external capability, named after what the application needs (`ImageUploadPort`). Owned by the core: its types are the application's (primitives, value objects, entities), never the vendor's. | Vendor types in signatures; implementation code. |
+| **Infrastructure** | `src/Infrastructure/<Vendor>/` | Adapters: a class that implements one port with a vendor SDK or HTTP API (`S3ImageUploadAdapter implements ImageUploadPort`), bound in `Application::services()`. The only place a vendor SDK is imported. | Business rules, orchestration, queries; being called directly by a UseCase or Domain class. |
 | **View** | `templates/`, `src/View/Helper`, `src/View/Cell` | Presentation. Cells may call finders (that is their job in Cake). | Queries in templates; `fetchTable`/`TableRegistry` in templates and Helpers. |
 | Other Cake classes | `src/Form`, `src/Mailer`, `src/Model/Behavior`, `src/Controller/Component` | Form = input that does not go through the ORM; Mailer = emails; Behavior = persistence behavior reused across Tables; Component = cross-cutting controller concerns (never business). | — |
 
@@ -39,7 +41,7 @@ A single-Table operation without side effects stays a Table method even when sev
 ## UseCase shape
 
 - A `final` class named `VerbNoun` (`PlaceOrder`), in `src/UseCase/<Area>/`.
-- **Constructor dependencies** as promoted properties: its Tables (`OrdersTable $orders`), Mailers, `src/Domain` classes and external clients.
+- **Constructor dependencies** as promoted properties: its Tables (`OrdersTable $orders`), Mailers, `src/Domain` classes and **ports** for anything external (`ImageUploadPort $images`), never a vendor SDK or an adapter.
 - Tables are injected by Cake's container: `$container->delegate(new TableContainer())` in `Application::services()` (`Cake\ORM\Locator\TableContainer`, available since CakePHP 5.3). The UseCase is registered with `$container->add(PlaceOrder::class)` and one `->addArgument(...)` per constructor dependency; primitive values and configuration are passed the same way.
 - The controller action receives it as a typed argument: `public function checkout(PlaceOrder $placeOrder)`. A Command receives it the same way, through the Command's constructor.
 - **One public method, `execute(...)`**, the same name as `Command::execute()` and `Form::execute()` in Cake. Its arguments are typed and carry data already extracted from the request. It returns the entity or a small `readonly` result object, never a `Response`.
@@ -48,6 +50,24 @@ A single-Table operation without side effects stays a Table method even when sev
 **Why not "Service".** The official CakePHP documentation calls these classes "services" (`src/Service/PaymentService`). The kit calls them UseCases, or puts them in `src/Domain`, on purpose; it is not a mistake. "Service" says nothing about what a class does, so a `src/Service` folder ends up holding queries that belong in finders, single-table logic that belongs in its Table and pure rules that belong in `src/Domain`. Every class is named after what it does: `PlaceOrder`, `PaymentCalculator`, `RoleRules`.
 
 Full example, registration and the pre-5.3 fallback: `references/usecases.md`.
+
+## Ports and adapters (external I/O only)
+
+Anything that leaves the application through a vendor SDK or a third-party HTTP API (file storage, payments, SMS, external APIs) goes behind a port:
+
+```text
+  UploadImage (UseCase) --> ImageUploadPort (src/UseCase/Port, interface)
+                                  ^
+                                  | implements
+                      S3ImageUploadAdapter (src/Infrastructure/S3, uses the AWS SDK)
+```
+
+- The **port** is an interface in `src/UseCase/Port/`, named `<Capability>Port`, speaking the application's types.
+- The **adapter** lives in `src/Infrastructure/<Vendor>/`, named `<Vendor><Capability>Adapter`, and is the only class that imports the SDK.
+- `Application::services()` binds them: `$container->add(ImageUploadPort::class, S3ImageUploadAdapter::class)`.
+- Tests bind an in-memory fake of the port instead of mocking the SDK.
+
+Only external I/O gets a port. **Tables never do**: in CakePHP a Table already is the repository. **Mailers and queued jobs neither**: Cake already abstracts them (email transports, `TestEmailTransport`). Full example: `references/usecases.md` ("A UseCase with a port").
 
 ## Where does it go?
 
@@ -60,6 +80,7 @@ The word "Service" is banned: no `src/Service` folder and no `*Service` class. T
 | Persistence behavior reused across Tables | A Behavior (`src/Model/Behavior`) |
 | Writes to several Tables, has side effects, or is reused orchestration (reading from several Tables through finders in a controller is fine) | A UseCase (`src/UseCase/<Area>/<VerbNoun>.php`) |
 | A save followed by an email, a queued job, an event or a file, even on one Table | A UseCase that calls the Table method, then the side effect |
+| A call to a vendor SDK or third-party API (storage, payments, SMS, external APIs) | A port in `src/UseCase/Port/` and its adapter in `src/Infrastructure/<Vendor>/` |
 
 "Reused" means reused orchestration (several steps, several Tables, or side effects). A single-Table method called from two controllers is already reusable and stays on the Table.
 
@@ -74,6 +95,7 @@ When `ArchitectureTest` fails, move the code here:
 | `controllers-do-not-open-transactions` | A Table method (one Table) or a UseCase (several Tables). |
 | `domain-is-pure` | Receive plain values or entities as data; let a Table or UseCase load and save. |
 | `templates-do-not-query` | A finder called by the controller, or a Cell. |
+| `core-does-not-import-infrastructure` | Depend on a port in `src/UseCase/Port/`; move the SDK call into an adapter in `src/Infrastructure/<Vendor>/`. |
 
 A worked split of a service class: `references/where-does-it-go.md`.
 
@@ -86,6 +108,7 @@ A worked split of a service class: `references/where-does-it-go.md`.
 - `controllers-do-not-open-transactions` — `src/Controller` and `src/Command` never call `transactional`, `getConnection`, `begin`, `commit` or `rollback`, and never reference `ConnectionManager`.
 - `domain-is-pure` — `src/Domain` never references `Cake\ORM`, `Cake\Datasource`, `Cake\Database`, `Cake\Http`, `Cake\Controller`, `Cake\View` or `TableRegistry`, and never calls `->fetchTable()`, `->save()` or `->delete()`.
 - `templates-do-not-query` — `templates/` and `src/View/Helper` never use `fetchTable`, `getTableLocator`, `TableRegistry` or `->find()`. Cells are not scanned.
+- `core-does-not-import-infrastructure` — `src/UseCase` and `src/Domain` never reference `App\Infrastructure` or a namespace in `VENDOR_SDK_NAMESPACES` (AWS, Google Cloud, Stripe, Twilio, Guzzle, Symfony HttpClient, `Cake\Http\Client`; add your project's SDKs there).
 
 Controllers and commands may still use `find('<finder>', ...)` with the finder's own named parameters, `contain()`/`contain:`, `limit:` on `find('list')`, `get()`, `newEmptyEntity()`, `newEntity()`, `patchEntity()`, `save()`, `delete()`, `paginate()` and a UseCase's `execute()`.
 

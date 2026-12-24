@@ -100,6 +100,108 @@ public function checkout(PlaceOrder $placeOrder): ?Response
 }
 ```
 
+## A UseCase with a port
+
+Uploading an avatar stores the file in S3 and saves its key on the user. The UseCase depends on a port, never on the AWS SDK:
+
+```php
+<?php
+declare(strict_types=1);
+
+// src/UseCase/Port/ImageUploadPort.php
+namespace App\UseCase\Port;
+
+interface ImageUploadPort
+{
+    /**
+     * Stores the image and returns its public key.
+     *
+     * @throws \App\UseCase\Port\ImageUploadFailed When the storage rejects the file.
+     */
+    public function upload(string $localPath, string $contentType): string;
+}
+```
+
+```php
+<?php
+declare(strict_types=1);
+
+// src/UseCase/Users/ChangeAvatar.php
+namespace App\UseCase\Users;
+
+use App\Model\Entity\User;
+use App\Model\Table\UsersTable;
+use App\UseCase\Port\ImageUploadPort;
+
+final class ChangeAvatar
+{
+    public function __construct(private UsersTable $users, private ImageUploadPort $images)
+    {
+    }
+
+    public function execute(int $userId, string $localPath, string $contentType): User
+    {
+        $key = $this->images->upload($localPath, $contentType);
+
+        return $this->users->changeAvatar($userId, $key);
+    }
+}
+```
+
+```php
+<?php
+declare(strict_types=1);
+
+// src/Infrastructure/S3/S3ImageUploadAdapter.php
+namespace App\Infrastructure\S3;
+
+use App\UseCase\Port\ImageUploadFailed;
+use App\UseCase\Port\ImageUploadPort;
+use Aws\Exception\AwsException;
+use Aws\S3\S3Client;
+
+final class S3ImageUploadAdapter implements ImageUploadPort
+{
+    public function __construct(private S3Client $client, private string $bucket)
+    {
+    }
+
+    public function upload(string $localPath, string $contentType): string
+    {
+        $key = 'avatars/' . bin2hex(random_bytes(16));
+        try {
+            $this->client->putObject([
+                'Bucket' => $this->bucket,
+                'Key' => $key,
+                'SourceFile' => $localPath,
+                'ContentType' => $contentType,
+            ]);
+        } catch (AwsException $e) {
+            throw new ImageUploadFailed($e->getMessage(), previous: $e);
+        }
+
+        return $key;
+    }
+}
+```
+
+`ImageUploadFailed` is a small exception class next to the port (`final class ImageUploadFailed extends RuntimeException`). Bind the port to its adapter in `Application::services()` and register the UseCase with its Table and the port:
+
+```php
+$container->add(S3Client::class, fn () => new S3Client(Configure::read('S3.client')));
+$container->add(ImageUploadPort::class, S3ImageUploadAdapter::class)
+    ->addArgument(S3Client::class)
+    ->addArgument(Configure::read('S3.bucket'));
+$container->add(ChangeAvatar::class)
+    ->addArgument(UsersTable::class)
+    ->addArgument(ImageUploadPort::class);
+```
+
+- The adapter translates vendor failures (`AwsException`) into an exception the port declares, so no AWS type reaches the UseCase.
+- Tests of `ChangeAvatar` pass an in-memory `ImageUploadPort` that records the uploads; only the adapter needs a test against S3 (or a local S3-compatible server).
+- `ArchitectureTest` rule `core-does-not-import-infrastructure` fails if `src/UseCase` or `src/Domain` imports `Aws\…` or `App\Infrastructure\…`.
+- Mailers and queued jobs do not need a port: Cake already abstracts them.
+
 ## Forbidden: a UseCase that reads the request and builds queries
 
 `public function execute(ServerRequest $request): Response` that calls `$this->products->find()->where(['Products.id IN' => $ids])` reads the request, builds a query and returns a `Response`. Fix: the controller extracts the data and passes typed arguments; the UseCase calls finders and Table methods (`pricesFor()`, `decrementStock()`) and returns the `Order`.
@@ -147,4 +249,5 @@ final class PlaceOrder
 - [ ] Constructor dependencies (Tables via `TableContainer`, or `fetchTable()` before 5.3), registered in `Application::services()`, injected as a typed action argument or Command constructor argument.
 - [ ] One public `execute(...)` with typed, already-extracted data; returns an entity or a small `readonly` result, never a `Response`.
 - [ ] Calls finders and Table methods; builds no query; never reads the request or the session.
+- [ ] External I/O (storage, payments, third-party APIs) through a port in `src/UseCase/Port/`; no vendor SDK or `App\Infrastructure` import.
 - [ ] Side effects outside the database (email, queue, files) run after the commit.

@@ -22,6 +22,24 @@ final class ArchitectureTest extends TestCase
         'controllers-do-not-open-transactions',
         'domain-is-pure',
         'templates-do-not-query',
+        'core-does-not-import-infrastructure',
+    ];
+
+    /**
+     * Vendor SDKs and HTTP clients that only src/Infrastructure may use. src/UseCase and
+     * src/Domain reach them through a port (an interface in src/UseCase/Port).
+     * Add the SDKs your project uses.
+     *
+     * @var list<string>
+     */
+    public const VENDOR_SDK_NAMESPACES = [
+        'Aws',
+        'Google\Cloud',
+        'Stripe',
+        'Twilio',
+        'GuzzleHttp',
+        'Symfony\Component\HttpClient',
+        'Cake\Http\Client',
     ];
 
     /**
@@ -53,6 +71,14 @@ final class ArchitectureTest extends TestCase
 
     private const VIEW_MESSAGE = 'Views must not query (%s). '
         . 'Load data in the controller through a finder, or use a Cell.';
+
+    private const CORE_DIRS = ['src/UseCase', 'src/Domain'];
+
+    private const INFRASTRUCTURE_NAMESPACE = 'App\Infrastructure';
+
+    private const INFRASTRUCTURE_MESSAGE = 'src/UseCase and src/Domain depend on ports, not on adapters '
+        . 'or vendor SDKs (%s). Declare an interface in src/UseCase/Port, implement it in '
+        . 'src/Infrastructure/<Vendor>, and bind them in Application::services().';
 
     private const GUIDE = 'See .claude/skills/guidelines/cakephp-mvc/SKILL.md ("Where does it go?").';
 
@@ -98,6 +124,12 @@ final class ArchitectureTest extends TestCase
         self::assertSame([], $v, self::formatViolations($v));
     }
 
+    public function testCoreDoesNotImportInfrastructure(): void
+    {
+        $v = self::findViolations('core-does-not-import-infrastructure', self::root());
+        self::assertSame([], $v, self::formatViolations($v));
+    }
+
     /**
      * @param array<string, string> $allowed Project-relative path => reason.
      * @return list<array{rule: string, file: string, line: int, message: string}>
@@ -135,6 +167,14 @@ final class ArchitectureTest extends TestCase
                 self::VIEW_DIRS,
                 self::viewQueryReference(...),
                 self::VIEW_MESSAGE,
+            ),
+            'core-does-not-import-infrastructure' => self::scanNames(
+                $rule,
+                $root,
+                $allowed,
+                self::CORE_DIRS,
+                self::infrastructureReference(...),
+                self::INFRASTRUCTURE_MESSAGE,
             ),
             default => [],
         };
@@ -387,6 +427,28 @@ final class ArchitectureTest extends TestCase
             && ($previous === null || !in_array($previous[0], [T_FUNCTION, T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR], true))
         ) {
             return $text . '()';
+        }
+
+        return null;
+    }
+
+    /**
+     * A qualified name inside App\Infrastructure or a vendor SDK namespace.
+     *
+     * @param list<array{0: int|string, 1: string, 2: int}> $tokens
+     */
+    private static function infrastructureReference(array $tokens, int $i): ?string
+    {
+        [$id, $text] = $tokens[$i];
+        if ($id !== T_NAME_QUALIFIED && $id !== T_NAME_FULLY_QUALIFIED) {
+            return null;
+        }
+
+        $name = ltrim($text, '\\');
+        foreach ([self::INFRASTRUCTURE_NAMESPACE, ...self::VENDOR_SDK_NAMESPACES] as $namespace) {
+            if ($name === $namespace || str_starts_with($name, $namespace . '\\')) {
+                return $name;
+            }
         }
 
         return null;

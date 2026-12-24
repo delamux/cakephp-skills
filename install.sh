@@ -66,8 +66,9 @@ if [ ! -f "$PROJECT/composer.json" ]; then
 fi
 
 # Read the constraint straight from composer.json: no PHP or other runtime is needed.
+# JSON may escape the slash ("cakephp\/cakephp"), as PHP's json_encode does.
 cake_constraint() {
-    grep -o '"cakephp/cakephp"[[:space:]]*:[[:space:]]*"[^"]*"' "$PROJECT/composer.json" 2>/dev/null \
+    grep -oE '"cakephp\\?/cakephp"[[:space:]]*:[[:space:]]*"[^"]*"' "$PROJECT/composer.json" 2>/dev/null \
         | head -n 1 | sed -e 's/^[^:]*:[[:space:]]*"//' -e 's/"$//' || true
 }
 

@@ -30,6 +30,8 @@ Read `CLAUDE.md`. Under `## Commands` take the command prefix (for example a con
    - `src/Controller/Component` → Component (cross-cutting controller concern, never business)
    - `src/Command` → Command (thin, like a controller)
    - `src/UseCase` → UseCase (orchestration)
+   - `src/UseCase/Port` → Port (interface for one external capability, application types only)
+   - `src/Infrastructure/<Vendor>` → Adapter (implements a port with a vendor SDK; the only place SDKs are imported)
    - `src/Domain` → Domain (pure rules: no ORM, HTTP or views; may use value types like `Cake\I18n\DateTime` and read entities it is given)
    - `templates/` and `src/View/Helper` → View (presentation)
    - `src/View/Cell` → Cell (view fragment that loads its own data)
@@ -49,6 +51,7 @@ Read `CLAUDE.md`. Under `## Commands` take the command prefix (for example a con
    - A single-Table operation with side effects (email, queued job, event, file) that is not in a UseCase: extract a UseCase that calls the Table method, then the side effect.
    - Pure logic inside a Table (no query, no persistence): move it to `src/Domain`.
    - Any class named `*Service`: split it by what each method does, using the "Where does it go?" table.
+   - A vendor SDK or HTTP client used outside `src/Infrastructure` (including in controllers): put it behind a port in `src/UseCase/Port` with an adapter in `src/Infrastructure/<Vendor>`. Vendor types in a port's signatures count too. Tables, Mailers and queued jobs need no port.
    - UseCase shape: `final`, named `VerbNoun`, constructor-injected dependencies, one public `execute()`, never returns a `Response`, registered in `Application::services()`.
 
 5. **Fix all violations** directly in the code, keeping behavior unchanged.

@@ -187,7 +187,7 @@ What the kit adds along the way:
 
 ## Architecture rules in 2 minutes
 
-CakePHP already has the layers an application needs. The kit only adds `src/Domain` for pure rules and `src/UseCase` for the rare operation that needs one. Full rules and examples: [`cakephp-mvc/SKILL.md`](template/.claude/skills/guidelines/cakephp-mvc/SKILL.md).
+CakePHP already has the layers an application needs. The kit only adds `src/Domain` for pure rules, `src/UseCase` for the rare operation that needs one, and ports and adapters (`src/UseCase/Port`, `src/Infrastructure`) for external I/O. Full rules and examples: [`cakephp-mvc/SKILL.md`](template/.claude/skills/guidelines/cakephp-mvc/SKILL.md).
 
 | Layer | Location | Owns | Never |
 |---|---|---|---|
@@ -196,6 +196,7 @@ CakePHP already has the layers an application needs. The kit only adds `src/Doma
 | Controller / Command | `src/Controller`, `src/Command` | Read input, authorize, call a finder, a Table method or a UseCase, respond. May declare `contain` and `limit:` on `find('list')`. Baked CRUD is valid as is | Filtering, ordering, joining (`where`, `orderBy`, `matching`, `select`, `groupBy`, `having`, joins), transactions, business rules, writing to more than one Table |
 | UseCase | `src/UseCase/<Area>/<VerbNoun>.php` | The exception: (a) reused orchestration (several steps, several Tables, or side effects), (b) several Tables with side effects (including a cross-Table transaction), or a save followed by an email, a queued job, an event or a file even on one Table | Reading the request or session, building queries, returning a `Response` |
 | Domain | `src/Domain/<Area>/` | Pure rules, value objects, calculators; testable without a database; may read entities it is given | `Cake\ORM`, `Cake\Datasource`, `Cake\Database`, `Cake\Http`, `Cake\Controller`, `Cake\View`, the locator, saving |
+| Port / Adapter | `src/UseCase/Port/`, `src/Infrastructure/<Vendor>/` | External I/O only (storage, payments, third-party APIs): an interface in the core (`ImageUploadPort`) and its vendor implementation (`S3ImageUploadAdapter`), bound in `Application::services()` | Vendor SDKs imported anywhere but `src/Infrastructure`; ports for Tables, Mailers or queued jobs |
 | View | `templates/`, `templates/element`, `src/View/Helper`, `src/View/Cell` | Presentation, DRY: repeated markup is an Element, repeated formatting a Helper method, a self-loading fragment a Cell (Cells may call finders) | Queries, `fetchTable` or `TableRegistry` in templates and Helpers; view code copied between templates |
 
 The other Cake homes: a Form for input that skips the ORM, a Mailer for email, a Behavior for persistence reused across Tables, a Component for cross-cutting controller concerns (never business).
@@ -211,6 +212,7 @@ Where does it go?
 - Persistence behaviour reused across Tables → a Behavior.
 - Writes to several Tables, has side effects, or is reused orchestration → a UseCase (reading from several Tables through finders in a controller is fine).
 - A save followed by an email, a queued job, an event or a file, even on one Table → a UseCase that calls the Table method, then the side effect.
+- A call to a vendor SDK or third-party API → a port in `src/UseCase/Port/` and its adapter in `src/Infrastructure/<Vendor>/`; the UseCase depends on the port.
 
 **The checkout example.** Checkout touches Orders, Products (stock) and Payments in one transaction and then emails the customer. Only `OrdersController::checkout()` calls it, yet it is a UseCase, `src/UseCase/Orders/PlaceOrder.php`, because it coordinates several Tables with side effects. It is a `final` class with its Tables and Mailer injected through the constructor, registered in `Application::services()` (with `$container->delegate(new TableContainer())`, CakePHP 5.3+), and a single `execute()` that takes plain data and returns the `Order`. The controller stays thin:
 
@@ -229,7 +231,7 @@ public function checkout(PlaceOrder $placeOrder): ?Response
 
 The full version (out-of-stock handling, registration, the pre-5.3 fallback) is in [`usecases.md`](template/.claude/skills/guidelines/cakephp-mvc/references/usecases.md). The counter-example: publishing an article is `ArticlesTable::publish()`, not a UseCase, even when a controller and a command both call it.
 
-**Enforcement.** [`ArchitectureTest`](template/tests/TestCase/ArchitectureTest.php) has one test per rule: `no-service`, `controllers-do-not-build-queries`, `controllers-do-not-open-transactions`, `domain-is-pure` and `templates-do-not-query`. A failure names the rule, file, line and destination:
+**Enforcement.** [`ArchitectureTest`](template/tests/TestCase/ArchitectureTest.php) has one test per rule: `no-service`, `controllers-do-not-build-queries`, `controllers-do-not-open-transactions`, `domain-is-pure`, `templates-do-not-query` and `core-does-not-import-infrastructure`. A failure names the rule, file, line and destination:
 
 ```text
 [controllers-do-not-build-queries] src/Controller/ArticlesController.php:8 — Query logic (where()) belongs in a Table finder. Controllers and commands may only choose what to load (contain, limit on find('list')).

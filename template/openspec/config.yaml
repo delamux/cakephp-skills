@@ -16,6 +16,9 @@ context: |
     UseCase even on one Table. A single-Table operation without side effects stays a Table method, even
     when reused. Source of truth: .claude/skills/guidelines/cakephp-mvc/SKILL.md "When a UseCase is justified".
   - Never create `*Service` classes.
+  - External I/O (vendor SDKs, third-party APIs) goes behind a port: an interface in src/UseCase/Port and
+    an adapter in src/Infrastructure/<Vendor>, bound in Application::services(). UseCase and Domain never
+    import an SDK or App\Infrastructure. Tables, Mailers and queued jobs get no port.
   - Controllers stay thin: read the request, call a Table or UseCase, set view vars, redirect or render.
   - DRY: knowledge lives in one place. Templates never copy view code: repeated markup is an Element,
     repeated formatting a Helper method, a self-loading fragment a Cell, form wrappers FormHelper templates.

@@ -11,6 +11,7 @@ The word "Service" is banned: no `src/Service` folder and no `*Service` class. E
 | Persistence behavior reused across Tables | A Behavior in `src/Model/Behavior` |
 | Writes to several Tables, has side effects, or is reused orchestration (reading from several Tables through finders in a controller is fine) | A UseCase in `src/UseCase/<Area>/<VerbNoun>.php` (criteria: "When a UseCase is justified" in `.claude/skills/guidelines/cakephp-mvc/SKILL.md`) |
 | A save followed by an email, a queued job, an event or a file, even on one Table | A UseCase that calls the Table method, then the side effect |
+| A call to a vendor SDK or third-party API (storage, payments, SMS, external APIs) | A port (interface) in `src/UseCase/Port/` and its adapter in `src/Infrastructure/<Vendor>/`, bound in `Application::services()` |
 
 "Reused" means reused orchestration: several steps, several Tables, or side effects. A single-Table operation without side effects stays a Table method when two controllers or a controller and a command call it; the Table method is already reusable. A single-Table operation with side effects beyond persisting its own Table is a UseCase; otherwise the sequencing would land in the controller.
 

@@ -199,6 +199,22 @@ perl -0pi -e 's/(function index\([^)]*\)[^\{]*\{\n)/$1        \$this->Articles->
 grep -q 'transactional' "$CONTROLLER" || fail "5e: could not seed the violation into $CONTROLLER"
 expect_violation "5e" "controllers-do-not-open-transactions"
 
+step "5f. UseCase imports a vendor SDK -> core-does-not-import-infrastructure"
+mkdir -p src/UseCase/Images
+cat > src/UseCase/Images/UploadImage.php <<'PHP'
+<?php
+declare(strict_types=1);
+
+namespace App\UseCase\Images;
+
+use Aws\S3\S3Client;
+
+final class UploadImage
+{
+}
+PHP
+expect_violation "5f" "core-does-not-import-infrastructure"
+
 # --- 6. idempotent re-install -----------------------------------------------
 step "6. install.sh is idempotent"
 if ! out="$("$KIT_ROOT/install.sh" "$APP" 2>&1)"; then
