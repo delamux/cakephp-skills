@@ -26,7 +26,7 @@ git worktree add .claude/worktrees/article-edit -b feat/article-edit "$BASE"
 The first entry of `git worktree list` is the main checkout, and the source of truth for ignored files:
 
 ```bash
-MAIN="$(git worktree list --porcelain | awk '/^worktree /{print $2; exit}')"
+MAIN="$(git worktree list --porcelain | sed -n 's/^worktree //p' | head -n 1)"
 ```
 
 ## What to do

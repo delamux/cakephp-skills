@@ -217,7 +217,7 @@ step "7. openspec validate"
 if command -v openspec >/dev/null 2>&1; then
     if ! out="$(openspec validate --all --no-interactive 2>&1 </dev/null)"; then
         # A project with no changes or specs has nothing to validate: not a failure.
-        if printf '%s' "$out" | grep -qi 'no items found\|nothing to validate\|no changes\|no specs'; then
+        if printf '%s' "$out" | grep -qiE 'no items found|nothing to validate|no changes|no specs'; then
             echo "openspec: nothing to validate"
         else
             printf '%s\n' "$out" >&2

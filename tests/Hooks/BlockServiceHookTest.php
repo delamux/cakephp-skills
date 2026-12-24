@@ -66,6 +66,36 @@ final class BlockServiceHookTest extends TestCase
         $this->assertSame(0, $result['exit']);
     }
 
+    /**
+     * macOS: /tmp and /var are symlinks to /private/..., so the project dir and the file
+     * path can reach the hook in different spellings of the same place.
+     *
+     * @return array<string, array{bool}>
+     */
+    public static function symlinkSides(): array
+    {
+        return ['project dir via symlink' => [true], 'file path via symlink' => [false]];
+    }
+
+    #[DataProvider('symlinkSides')]
+    public function testSymlinkedSpellingOfProjectStillBlocks(bool $projectViaLink): void
+    {
+        $real = TempProject::create(['src/.keep' => '']);
+        $link = $real . '-link';
+        symlink($real, $link);
+        try {
+            [$projectDir, $fileRoot] = $projectViaLink ? [$link, $real] : [$real, $link];
+            $result = HookRunner::run(
+                HookRunner::hook('block-service.sh'),
+                $projectDir,
+                ['tool_name' => 'Write', 'tool_input' => ['file_path' => $fileRoot . '/src/Service/Foo.php']],
+            );
+            $this->assertSame(2, $result['exit'], $result['stderr']);
+        } finally {
+            unlink($link);
+        }
+    }
+
     public function testMissingFilePathIsAllowed(): void
     {
         $dir = TempProject::create([]);

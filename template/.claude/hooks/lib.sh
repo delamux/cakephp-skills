@@ -50,14 +50,38 @@ json_get() {
   esac
 }
 
+# phys_path <abs>: prints the path with symlinks resolved in the part that exists
+# (the file itself may not exist yet). Portable: pwd -P works on macOS and Linux.
+phys_path() {
+  local p="$1" rest="" resolved
+  case "$p" in
+    /*) ;;
+    *) return 1 ;;
+  esac
+  while [ -n "$p" ] && [ ! -d "$p" ]; do
+    rest="/${p##*/}$rest"
+    p="${p%/*}"
+  done
+  [ -n "$p" ] || p="/"
+  resolved="$(CDPATH='' cd -- "$p" 2>/dev/null && pwd -P)" || return 1
+  printf '%s' "${resolved%/}$rest"
+}
+
 # rel_path <abs>: prints the path relative to $CLAUDE_PROJECT_DIR; returns 1
 # when the path is outside the project.
 rel_path() {
-  local abs="$1" root="${CLAUDE_PROJECT_DIR:-}"
+  local abs="$1" root="${CLAUDE_PROJECT_DIR:-}" proot pabs
   root="${root%/}"
   [ -n "$root" ] || return 1
   case "$abs" in
-    "$root"/*) printf '%s' "${abs#"$root"/}" ;;
+    "$root"/*) printf '%s' "${abs#"$root"/}"; return 0 ;;
+  esac
+  # The same place can have two spellings (macOS: /tmp and /var are symlinks to
+  # /private/...): compare the physical paths before deciding it is outside.
+  proot="$(phys_path "$root")" || return 1
+  pabs="$(phys_path "$abs")" || return 1
+  case "$pabs" in
+    "$proot"/*) printf '%s' "${pabs#"$proot"/}" ;;
     *) return 1 ;;
   esac
 }
